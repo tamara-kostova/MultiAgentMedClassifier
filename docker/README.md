@@ -6,16 +6,38 @@ medical device.
 ## Get the image
 
 Public on Docker Hub: [`tamarakostova/neuro-mcp`](https://hub.docker.com/r/tamarakostova/neuro-mcp)
-(tags `0.2.0`, `0.1.0`, `latest` = `0.2.0`). No login needed:
+(tags `0.2.1`, `0.2.0`, `0.1.0`, `latest` = `0.2.1`). No login needed:
 
 ```bash
-docker pull tamarakostova/neuro-mcp:0.2.0
+docker pull tamarakostova/neuro-mcp:0.2.1
 ```
+
+**Do not use `0.2.0` or `0.1.0` for the `tumor` task**: see [Changes in 0.2.1](#changes-in-021).
 
 The image holds only code and prompts: no model weights and no tokens. Pin a version rather
 than `latest` so an update never changes a running deployment unexpectedly. Coming from
 `0.1.0`? Read [Changes in 0.2.0](#changes-in-020) first: one step is needed before the
 new image starts.
+
+## Changes in 0.2.1
+
+The `classify` input and its 9-field output are unchanged. No upgrade step is needed from 0.2.0:
+pull the new tag and restart the container with the same volumes.
+
+- **Fix: tumor CNN class names.** In 0.2.0 and 0.1.0 the 12 class names of the tumor CNN were
+  listed in alphabetical order, not in the order the checkpoint was trained with. The CNN's
+  probabilities were right but were attached to the wrong names (for example a `glioma`
+  prediction was reported as `germinoma`, and `pituitary_tumor` as `granuloma`). This affected:
+  - `classification_result` and `screening` in `classify_slices` / `classify_volume` for
+    `multiclass_tumor`;
+  - the final `tumor` diagnosis, because the report stage reads the CNN's class name;
+  - which slices of a tumor volume were picked for analysis, because the `normal` probability
+    was read from the wrong position.
+
+  `ms`, `stroke` and `binary_tumor` were not affected. Tumor results obtained with 0.2.0 or
+  0.1.0 should be re-run.
+- The image is built from the current `main`, so it also carries the pipeline changes made since
+  0.2.0 (conditional sections in the report prompt, optional atlas tool, off by default).
 
 ## Changes in 0.2.0
 
@@ -23,9 +45,9 @@ The `classify` input and its 9-field output are unchanged.
 
 - **One-off step when upgrading:** the image now runs as the unprivileged user `app`
   (uid 1000), and an existing `neuro-models` volume created by 0.1.0 is root-owned. Change its
-  owner once before starting 0.2.0, or the server cannot write to `/models`:
+  owner once before starting 0.2.0 or later, or the server cannot write to `/models`:
   ```bash
-  docker run --rm --user root -v neuro-models:/models --entrypoint chown tamarakostova/neuro-mcp:0.2.0 -R 1000:1000 /models
+  docker run --rm --user root -v neuro-models:/models --entrypoint chown tamarakostova/neuro-mcp:0.2.1 -R 1000:1000 /models
   ```
 - **Results can differ for the same scan** because of pipeline bug fixes.
 - **Stricter input limits**, checked before anything is decoded and listed by
@@ -59,7 +81,7 @@ docker run -d --name neuro-mcp --gpus all --restart unless-stopped \
   -e NEURO_MCP_TOKEN=<long random secret> \
   -e HF_TOKEN=<your hugging face token> \
   -e MEDGEMMA_4BIT=1 \
-  tamarakostova/neuro-mcp:0.2.0
+  tamarakostova/neuro-mcp:0.2.1
 
 docker logs -f neuro-mcp      # ready when it prints "Uvicorn running on http://0.0.0.0:8765"
 docker ps                     # STATUS shows (healthy) once the port is open
@@ -119,7 +141,7 @@ this (the CNN then falls back to ImageNet weights and results are meaningless).
   `/app/outputs`. These are derived from patient images. Keep them in the `neuro-outputs`
   volume and prune it to your retention policy, or mount `--tmpfs /app/outputs` to drop them
   when the container stops.
-- Extra `mcp_server.py` flags go after the image name, e.g. `tamarakostova/neuro-mcp:0.2.0 --lazy_load`.
+- Extra `mcp_server.py` flags go after the image name, e.g. `tamarakostova/neuro-mcp:0.2.1 --lazy_load`.
 - Research prototype, not a medical device. Outputs are not for clinical use.
 
 ## Input — `classify` arguments
