@@ -15,27 +15,31 @@ cd "$PROJECT_ROOT"
 
 mkdir -p logs outputs/eval outputs/results_tsv "$V2_OUT"
 
-# Resolve the .sif (allow an absolute path in config.env or SIF= in the environment).
-case "$SIF" in
-    /*) SIF_PATH="$SIF" ;;
-    *)  SIF_PATH="$PROJECT_ROOT/$SIF" ;;
-esac
+# MACLF_NATIVE=1: already inside a container that has the Python environment (the Docker
+# image of Dockerfile.experiments), so python runs directly instead of via Singularity.
+if [ "${MACLF_NATIVE:-0}" != "1" ]; then
+    # Resolve the .sif (allow an absolute path in config.env or SIF= in the environment).
+    case "$SIF" in
+        /*) SIF_PATH="$SIF" ;;
+        *)  SIF_PATH="$PROJECT_ROOT/$SIF" ;;
+    esac
 
-if [ ! -f "$SIF_PATH" ]; then
-    echo "ERROR: Singularity image not found: $SIF_PATH"
-    echo "Build it first:  singularity build --remote container.sif server_bundle/container.def"
-    exit 1
-fi
-
-SINGULARITY_BIN="${SINGULARITY_BIN:-}"
-if [ -z "$SINGULARITY_BIN" ]; then
-    if command -v singularity >/dev/null 2>&1; then
-        SINGULARITY_BIN=singularity
-    elif command -v apptainer >/dev/null 2>&1; then
-        SINGULARITY_BIN=apptainer
-    else
-        echo "ERROR: neither 'singularity' nor 'apptainer' is on PATH."
+    if [ ! -f "$SIF_PATH" ]; then
+        echo "ERROR: Singularity image not found: $SIF_PATH"
+        echo "Build it first:  singularity build --remote container.sif server_bundle/container.def"
         exit 1
+    fi
+
+    SINGULARITY_BIN="${SINGULARITY_BIN:-}"
+    if [ -z "$SINGULARITY_BIN" ]; then
+        if command -v singularity >/dev/null 2>&1; then
+            SINGULARITY_BIN=singularity
+        elif command -v apptainer >/dev/null 2>&1; then
+            SINGULARITY_BIN=apptainer
+        else
+            echo "ERROR: neither 'singularity' nor 'apptainer' is on PATH."
+            exit 1
+        fi
     fi
 fi
 
@@ -65,22 +69,24 @@ CONTAINER_ENV=(
     "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}"
 )
 
-# `exec --env` only exists in Singularity >= 3.6. On older installs the equivalent
-# is the SINGULARITYENV_ / APPTAINERENV_ prefix on host variables, which every
-# version understands — so detect once and use whichever this install supports.
-if "$SINGULARITY_BIN" exec --help 2>&1 | grep -q -- '--env'; then
-    USE_ENV_FLAG=1
-else
-    USE_ENV_FLAG=0
-    echo "[note] $SINGULARITY_BIN has no 'exec --env' (pre-3.6); using SINGULARITYENV_* instead."
-    for kv in "${CONTAINER_ENV[@]}"; do
-        export "SINGULARITYENV_${kv%%=*}=${kv#*=}"
-        export "APPTAINERENV_${kv%%=*}=${kv#*=}"
-    done
+if [ "${MACLF_NATIVE:-0}" != "1" ]; then
+    # `exec --env` only exists in Singularity >= 3.6. On older installs the equivalent
+    # is the SINGULARITYENV_ / APPTAINERENV_ prefix on host variables, which every
+    # version understands — so detect once and use whichever this install supports.
+    if "$SINGULARITY_BIN" exec --help 2>&1 | grep -q -- '--env'; then
+        USE_ENV_FLAG=1
+    else
+        USE_ENV_FLAG=0
+        echo "[note] $SINGULARITY_BIN has no 'exec --env' (pre-3.6); using SINGULARITYENV_* instead."
+        for kv in "${CONTAINER_ENV[@]}"; do
+            export "SINGULARITYENV_${kv%%=*}=${kv#*=}"
+            export "APPTAINERENV_${kv%%=*}=${kv#*=}"
+        done
+    fi
 fi
 
 # Run a python script inside the container, from the project root, fully offline.
-pyrun() {
+pyrun_singularity() {
     local env_args=()
     if [ "$USE_ENV_FLAG" = "1" ]; then
         local kv
@@ -96,6 +102,13 @@ pyrun() {
         ${env_args[@]+"${env_args[@]}"} \
         "$SIF_PATH" /opt/venv/bin/python "$@"
 }
+
+if [ "${MACLF_NATIVE:-0}" = "1" ]; then
+    for kv in "${CONTAINER_ENV[@]}"; do export "$kv"; done
+    pyrun() { python "$@"; }
+else
+    pyrun() { pyrun_singularity "$@"; }
+fi
 
 log_start() {
     STEP_NAME="$1"

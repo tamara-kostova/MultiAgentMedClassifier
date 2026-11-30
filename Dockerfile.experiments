@@ -1,0 +1,57 @@
+# Self-contained image that runs the leave-one-out ablation (and a Base reproduction
+# check) and writes every result to a mounted directory. Built from a staging context by
+# scripts/build_experiments_image.sh, NOT from the repo root:
+#
+#   bash scripts/build_experiments_image.sh            # stages ../maclf_experiments_ctx, builds
+#   docker run --rm --gpus all -v /path/on/host:/results maclf-experiments
+#
+# Same Python environment as the published v2 runs (python 3.12, torch 2.10+cu126, the
+# exact pins of server_bundle/requirements-server.txt, the v2 environment). Model
+# weights (HF cache) and task checkpoints are the exact files of the v2 bundle and are
+# baked in, so it runs offline and needs no HuggingFace token. The image contains gated
+# model weights (MedGemma, SAM3): internal use only, push it to a private repository only.
+#
+# The host needs an NVIDIA driver and the NVIDIA Container Toolkit (--gpus all), and a
+# GPU with >= 15 GB (bfloat16, as in the published runs).
+
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    TOKENIZERS_PARALLELISM=false \
+    HF_HOME=/app/hf_cache \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    CHECKPOINT_SOURCE=local \
+    MACLF_NATIVE=1 \
+    RESULTS_DIR=/results \
+    HF_DEACTIVATE_ASYNC_LOAD=1
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 libglib2.0-0 procps \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --index-url https://download.pytorch.org/whl/cu126 \
+        torch==2.10.0+cu126 torchvision==0.25.0+cu126
+COPY code/server_bundle/requirements-server.txt /tmp/requirements.txt
+RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
+WORKDIR /app
+# Weights first: they change least, so code edits rebuild only the small layers below.
+COPY hf_cache/ /app/hf_cache/
+COPY checkpoints/ /app/checkpoints/
+COPY data/ /app/data/
+COPY reference/ /app/reference/
+COPY code/ /app/
+
+# Fails the build if the vendored SAM3 or the pipeline cannot be imported, or if a
+# step name is unknown, rather than hours into the run.
+RUN python -c "from agents.sam3_tool import _SAM_AVAILABLE, _SAM_IMPORT_ERROR; assert _SAM_AVAILABLE, _SAM_IMPORT_ERROR" \
+ && python -c "import run_pipeline, pipeline.graph, eval.tumor_eval" \
+ && bash -n docker/run_experiments.sh server_bundle/step.sh server_bundle/run_parallel.sh \
+ && rm -rf /app/logs /app/outputs
+
+VOLUME ["/results"]
+ENTRYPOINT ["bash", "docker/run_experiments.sh"]
