@@ -358,6 +358,9 @@ class PipelineConfig:
     # accuracy-neutral: without the fused report the final class falls back to the
     # CNN prediction (then BiomedCLIP, then triage).
     skip_report: bool = False
+    # Leave-one-out ablation (standard pipeline only): nodes replaced by no-ops,
+    # any of triage | cnn | sam3 | biomedclip | verification. Empty = full pipeline.
+    ablate: tuple = ()
     # Set True to run the EBRAINS/siibra atlas_enrichment node (standard pipeline
     # only): SAM3 mask centroid → MNI152 → Julich-Brain region, shown to MedGemma's
     # report and written to FHIR. Needs `siibra` and network access on first use;

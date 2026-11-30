@@ -807,6 +807,8 @@ def main(argv=None):
         from pipeline.resources import Resources
 
         cfg = run_pipeline.build_config(run_pipeline.parse_args(["--image", "<mcp>", *rest]))
+        if cfg.ablate:
+            sys.exit("--ablate applies to the LangGraph pipeline (run_pipeline.py); in the stage pipeline, drop the stage from the YAML instead.")
         missing = _check_checkpoints(cfg.model)
         if missing:
             listing = "\n  ".join(missing)

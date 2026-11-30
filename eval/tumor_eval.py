@@ -289,6 +289,8 @@ def build_run_config(cfg, image_list: dict | None = None) -> dict:
         "generate_explainability": bool(cfg.generate_explainability),
         "skip_report": bool(cfg.skip_report),
         "triage_only": bool(cfg.triage_only),
+        # Absent from rows written before --ablate existed; None compares equal.
+        "ablate": list(cfg.ablate) or None,
         "load_4bit": bool(cfg.model.use_4bit_quantization),
         "medgemma_model_id": cfg.model.medgemma_model_id,
         "few_shot": bool(cfg.model.use_few_shot),

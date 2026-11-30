@@ -285,6 +285,17 @@ def parse_args(argv: list[str] | None = None):
         ),
     )
     p.add_argument(
+        "--ablate",
+        type=str,
+        default="",
+        help=(
+            "Leave-one-out ablation of the standard pipeline: comma-separated nodes to "
+            "replace with no-ops (triage, cnn, sam3, biomedclip, verification). The report "
+            "sees each as 'Not invoked.'. Removing cnn also removes Grad-CAM++ and "
+            "verification; removing triage leaves SAM3 its default text prompt."
+        ),
+    )
+    p.add_argument(
         "--load_4bit",
         action="store_true",
         help=(
@@ -411,8 +422,30 @@ def _validate_args(p: argparse.ArgumentParser, args) -> None:
                 "greedy duplicates cast identical votes. Use distinct roles / fewer agents, "
                 "or a temperature > 0."
             )
+    try:
+        args.ablate = parse_ablate(args.ablate)
+    except ValueError as exc:
+        p.error(str(exc))
+    if args.ablate and (args.pipeline_mode != "standard" or args.triage_only):
+        p.error("--ablate: standard pipeline only (no --pipeline_mode forest/debate, no --triage_only)")
     if args.triage_only and args.pipeline_mode == "debate":
         p.error("--triage_only: debate's triage is the standard one; use --pipeline_mode standard")
+
+
+def parse_ablate(value: str) -> list[str]:
+    """'cnn,sam3' -> ['cnn', 'sam3'] in pipeline order; '' -> []."""
+    from pipeline.nodes import ABLATABLE_NODES
+
+    names = [n.strip().lower() for n in (value or "").split(",") if n.strip()]
+    unknown = sorted(set(names) - set(ABLATABLE_NODES))
+    if unknown:
+        raise ValueError(f"--ablate: unknown node(s) {unknown}; choose from {list(ABLATABLE_NODES)}")
+    return [n for n in ABLATABLE_NODES if n in names]
+
+
+def _ablate_arg(value) -> list[str]:
+    # Callers that skip validate_args (UI, MCP server, run_stages) may pass the raw string.
+    return parse_ablate(value) if isinstance(value, str) else list(value or ())
 
 
 def build_config(args) -> PipelineConfig:
@@ -494,6 +527,7 @@ def build_config(args) -> PipelineConfig:
         skip_report=args.skip_report,
         pipeline_mode=args.pipeline_mode,
         triage_only=args.triage_only,
+        ablate=tuple(_ablate_arg(getattr(args, "ablate", ()))),
         forest_n_agents=args.forest_n_agents,
         forest_roles=args.forest_roles,
         forest_temperature=args.forest_temperature,
@@ -536,6 +570,8 @@ def _mode_suffix(cfg: PipelineConfig) -> str:
             parts.append("-".join(cfg.debate_advocates))
     if cfg.triage_only:
         parts.append("triage_only")
+    if cfg.ablate:
+        parts.append("ablate-" + "-".join(cfg.ablate))
     if cfg.model.medgemma_model_id != DEFAULT_CONFIG.model.medgemma_model_id:
         parts.append(cfg.model.medgemma_model_id.rsplit("/", 1)[-1])
     return "".join(f"_{p}" for p in parts)

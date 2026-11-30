@@ -16,3 +16,14 @@ V2_STEPS=(
     homog_binary_tumor    homog_multiclass_tumor    homog_ms    homog_stroke
     rolesamp_binary_tumor rolesamp_multiclass_tumor rolesamp_ms rolesamp_stroke
 )
+
+# Leave-one-out ablation of base (step.sh abl*), run separately from V2_STEPS:
+#   bash server_bundle/submit.sh pair <two of these>   (see SELF_RUN.md "Ablation")
+# ablsam3 only on the tumor tasks: SAM3 is skipped on ms and stroke in base already.
+ABL_STEPS=(
+    ablcnn_binary_tumor    ablcnn_multiclass_tumor    ablcnn_ms    ablcnn_stroke
+    ablclip_binary_tumor   ablclip_multiclass_tumor   ablclip_ms   ablclip_stroke
+    abltriage_binary_tumor abltriage_multiclass_tumor abltriage_ms abltriage_stroke
+    ablverif_binary_tumor  ablverif_multiclass_tumor  ablverif_ms  ablverif_stroke
+    ablsam3_binary_tumor   ablsam3_multiclass_tumor
+)

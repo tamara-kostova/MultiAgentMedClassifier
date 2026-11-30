@@ -57,6 +57,8 @@ def main(argv=None):
 
     # --image placeholder satisfies run_pipeline's required mode group (same trick as ui/demo.py).
     cfg = run_pipeline.build_config(run_pipeline.parse_args(["--image", "<stages>", *rest]))
+    if cfg.ablate:
+        sys.exit("--ablate applies to the LangGraph pipeline (run_pipeline.py); in the stage pipeline, drop the stage from the YAML instead.")
 
     config = load_config(args.config)
     metadata = json.loads(open(args.metadata).read()) if args.metadata else {}

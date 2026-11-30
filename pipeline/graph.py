@@ -32,6 +32,7 @@ from agents.sam3_tool import SAM3Tool
 from config import DEFAULT_CONFIG, PipelineConfig
 from pipeline.nodes import (
     human_review_node,
+    make_ablated_node,
     make_atlas_enrichment_node,
     make_biomedclip_node,
     make_cnn_node,
@@ -135,9 +136,27 @@ def assemble_pipeline(
     verification_fn = make_verification_node(medgemma)
     fhir_fn = make_fhir_node(cfg.output_dir)
 
+    explainability_fn = (
+        make_explainability_node(cnn, output_dir=f"{cfg.output_dir}/explainability")
+        if cfg.generate_explainability
+        else make_skip_explainability_node()
+    )
+
+    # --ablate: swap the named nodes for no-ops; the graph's shape stays the same.
+    ablate = set(cfg.ablate)
+    if "triage" in ablate:
+        triage_fn = make_ablated_node("triage")
+    if "cnn" in ablate:
+        cnn_fn = make_ablated_node("cnn")
+    if "sam3" in ablate:
+        sam3_fn = make_ablated_node("sam3")
+    if "biomedclip" in ablate:
+        biomedclip_fn = make_ablated_node("biomedclip")
+    if "verification" in ablate:
+        verification_fn = make_ablated_node("verification")
+
     # ── Assemble graph ────────────────────────────────────────────────────────
     workflow = StateGraph(NeuroimagingState)
-
     workflow.add_node("triage", triage_fn)
     workflow.add_node("cnn_classify", cnn_fn)
     workflow.add_node("sam3_segment", sam3_fn)
@@ -147,12 +166,6 @@ def assemble_pipeline(
     workflow.add_node("report", report_fn)
     workflow.add_node("fhir_output", fhir_fn)
     workflow.set_entry_point("triage")
-
-    explainability_fn = (
-        make_explainability_node(cnn, output_dir=f"{cfg.output_dir}/explainability")
-        if cfg.generate_explainability
-        else make_skip_explainability_node()
-    )
     workflow.add_node("explainability", explainability_fn)
 
     workflow.add_edge("triage", "cnn_classify")
@@ -192,6 +205,8 @@ def assemble_debate_pipeline(
             "--triage_only with the debate pipeline is the standard triage; "
             "use --pipeline_mode standard --triage_only"
         )
+    if cfg.ablate:
+        raise ValueError("--ablate is for the standard pipeline only")
     rounds = cfg.debate_rounds if rounds is None else rounds
     advocates = cfg.debate_advocates if advocates is None else advocates
     orchestrator = DebateOrchestrator(medgemma)
@@ -252,6 +267,8 @@ def assemble_forest_pipeline(
     forest = make_forest(medgemma, cfg)
 
     forest_triage_fn = make_forest_triage_node(forest, n_agents=n_agents)
+    if cfg.ablate:
+        raise ValueError("--ablate is for the standard pipeline only")
     if cfg.triage_only:
         return _triage_only_graph("forest_triage", forest_triage_fn, cfg)
     cnn_fn           = make_cnn_node(cnn)

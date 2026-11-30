@@ -426,6 +426,41 @@ def make_skip_explainability_node():
     return skip_explainability_node
 
 
+# --ablate: what each removable node writes instead of running. The report prompt
+# shows a None output as "Not invoked.", so the report sees the tool as absent.
+ABLATABLE_NODES = {
+    # MedGemma's first read. SAM3 is prompted with the triage's suspected pathology,
+    # so without triage it gets its default prompt ("brain lesion").
+    "triage": {
+        "routing_decision": "full_workup",
+        "routing_confidence": None,
+        "routing_reasoning": "Triage ablated (--ablate triage).",
+        "suspected_pathology": None,
+        "medgemma_diagnosis": None,
+        "triage_parse_failed": False,
+    },
+    # Grad-CAM++ explains the CNN, so it and verification also become no-ops.
+    "cnn": {"classification_result": None},
+    "sam3": {"segmentation_result": None, "sam3_mask_empty": False},
+    "biomedclip": {"biomedclip_result": None},
+    "verification": {"verification_result": None},
+}
+
+
+def make_ablated_node(name: str):
+    """No-op stand-in for node `name` (an ABLATABLE_NODES key) in an ablation run."""
+    updates = ABLATABLE_NODES[name]
+
+    def ablated_node(state: NeuroimagingState) -> dict:
+        # Not added to routing_path: the report prompt prints it as "Route:", and the
+        # ablated system should look as if the node never existed. run_config.ablate
+        # records the ablation.
+        print(f"[{name}] ablated — not run", flush=True)
+        return dict(updates)
+
+    return ablated_node
+
+
 def human_review_node(state: NeuroimagingState) -> dict:
     """Terminal node: flags the case for radiologist review."""
     print(
@@ -658,7 +693,12 @@ def make_atlas_enrichment_node(siibra_tool=None):
         t0 = _log_node_start("atlas_enrichment", state)
         seg_result = state.get("segmentation_result")
 
-        if siibra_tool is None or not seg_result or not seg_result.get("mask_path"):
+        if siibra_tool is None:
+            # Atlas disabled: stay out of routing_path, which the report prompt prints
+            # as "Route:", so the prompt matches the runs made before this node existed.
+            _log_node_done("atlas_enrichment", state, t0)
+            return {"atlas_enrichment": None}
+        if not seg_result or not seg_result.get("mask_path"):
             _log_node_done("atlas_enrichment", state, t0)
             return {
                 "atlas_enrichment": None,
