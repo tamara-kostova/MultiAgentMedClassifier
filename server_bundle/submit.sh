@@ -9,6 +9,7 @@
 #   bash server_bundle/submit.sh all                    # every step in steps.sh, one job each
 #   bash server_bundle/submit.sh pair debate_binary_tumor debate_multiclass_tumor
 #                                                       # two steps on one GPU (needs >= 40 GB)
+#   SLOTS=4 bash server_bundle/submit.sh pair <8 steps> # 4 at a time, the other 4 after them
 #
 # Steps are resumable, so walltime is handled by chaining: CHAIN=3 queues each step three
 # times, each copy starting after the previous one ends (afterany). A copy that finds its
@@ -65,7 +66,11 @@ case "$1" in
     pair)
         shift
         [ "$#" -ge 2 ] || { echo "pair needs at least two steps"; exit 2; }
-        slots=$(printf "$GPU %.0s" "$@")
+        # SLOTS=N runs at most N steps at once; the rest queue behind them in the same job
+        # (run_parallel.sh round-robin), so more steps fit in one SLURM wait.
+        nslots=${SLOTS:-$#}
+        [ "$nslots" -gt "$#" ] && nslots=$#
+        slots=$(printf "$GPU %.0s" $(seq "$nslots"))
         submit_chain "pair-$1" "SKIP_GATES=1 STEPS='$*' bash server_bundle/run_parallel.sh $slots" >/dev/null
         ;;
     *)
