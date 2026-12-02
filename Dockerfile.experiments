@@ -5,7 +5,7 @@
 #   bash scripts/build_experiments_image.sh            # stages ../maclf_experiments_ctx, builds
 #   docker run --rm --gpus all -v /path/on/host:/results maclf-experiments
 #
-# Same Python environment as the published v2 runs (python 3.12, torch 2.10+cu126, the
+# Same Python environment as the published v2 runs (python 3.12, torch 2.10+cu126 by default, the
 # exact pins of server_bundle/requirements-server.txt, the v2 environment). Model
 # weights (HF cache) and task checkpoints are the exact files of the v2 bundle and are
 # baked in, so it runs offline and needs no HuggingFace token. The image contains gated
@@ -33,8 +33,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libgomp1 libglib2.0-0 procps \
  && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --index-url https://download.pytorch.org/whl/cu126 \
-        torch==2.10.0+cu126 torchvision==0.25.0+cu126
+# cu126 matches the v2 runs; cu128 is needed for RTX 50xx / Blackwell (sm_120), which the
+# cu126 build has no kernels for. Same torch version either way.
+ARG TORCH_CUDA=cu126
+RUN pip install --index-url https://download.pytorch.org/whl/${TORCH_CUDA} \
+        torch==2.10.0+${TORCH_CUDA} torchvision==0.25.0+${TORCH_CUDA}
 COPY code/server_bundle/requirements-server.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 

@@ -21,6 +21,7 @@
 #   RUN_BASE=auto       auto: rerun full Base (4 x 500 images) only if the check differs;
 #                       1: always; 0: never
 #   STEPS="..."         override the step list (names from server_bundle/steps.sh)
+#   ABL_SKIP="ablcnn ablclip"  leave out ablations already run elsewhere (Base check still runs)
 #   SKIP_CHECK=1        skip the reproduction check
 #   CHECK_N=20          images per task in the check; MAX_SAMPLES=500 images per run
 #   LOAD_4BIT=1         smoke tests on <15 GB GPUs only (results not comparable)
@@ -72,6 +73,10 @@ if [ -n "${STEPS:-}" ]; then
     RUN_STEPS="$STEPS"
 else
     RUN_STEPS="${ABL_STEPS[*]}"
+    # ABL_SKIP="ablcnn ablclip": leave out ablations already run elsewhere (step-name prefixes).
+    for skip in ${ABL_SKIP:-}; do
+        RUN_STEPS=$(tr ' ' '\n' <<< "$RUN_STEPS" | grep -v "^${skip}_" | tr '\n' ' ')
+    done
     if [ "$RUN_BASE" = "1" ]; then RUN_STEPS="$BASE_STEPS $RUN_STEPS"; fi
 fi
 echo "=== 2. runs $(date -Is)  (rerun Base: $RUN_BASE)"

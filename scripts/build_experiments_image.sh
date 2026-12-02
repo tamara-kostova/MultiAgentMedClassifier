@@ -3,6 +3,8 @@
 #
 #   bash scripts/build_experiments_image.sh              # stage + build maclf-experiments
 #   SAVE=1 bash scripts/build_experiments_image.sh       # also: docker save | gzip > ../maclf-experiments.tar.gz
+#   TORCH_CUDA=cu128 TAG=maclf-experiments:cu128 bash scripts/build_experiments_image.sh
+#                                                        # RTX 50xx / Blackwell (sm_120) hosts
 #
 # Context (default ../maclf_experiments_ctx, outside the repo):
 #   code/        tracked files of the working tree (incl. uncommitted edits) + vendored sam3/sam3
@@ -57,8 +59,8 @@ cp outputs/eval/v2/*_base.jsonl "$CTX/reference/v2/"
 cp Dockerfile.experiments "$CTX/Dockerfile"
 du -sh "$CTX"/* | sed 's/^/   /'
 
-echo "== docker build -t $TAG"
-docker build -t "$TAG" "$CTX"
+echo "== docker build -t $TAG (torch ${TORCH_CUDA:-cu126})"
+docker build --build-arg TORCH_CUDA="${TORCH_CUDA:-cu126}" -t "$TAG" "$CTX"
 
 if [ "${SAVE:-0}" = "1" ]; then
     out="$ROOT/../$TAG.tar.gz"
