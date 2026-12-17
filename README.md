@@ -61,6 +61,7 @@ explainability.
 triage (MedGemma)
     → cnn_classify
     → sam3_segment
+    → atlas_enrichment (optional, --enable_atlas: brain region of the lesion)
     → biomedclip
     → explainability  (Grad-CAM++ + Integrated Gradients)
     → verification    (MedGemma checks CNN vs saliency map)
