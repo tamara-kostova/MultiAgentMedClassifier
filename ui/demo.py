@@ -104,8 +104,8 @@ _TASK_VALUES = {value for _, value in _TASK_CHOICES}
 
 _MODE_CHOICES = [
     ("Standard", "standard"),
-    ("Debate (System B)", "debate"),
-    ("Forest (System C)", "forest"),
+    ("Debate", "debate"),
+    ("Forest", "forest"),
 ]
 
 # One agent per distinct role. AgentForest would cycle roles beyond 4, but duplicate
